@@ -159,6 +159,16 @@ def test_a_store_inside_a_repository_must_be_ignored(tmp_path):
     assert run_in(repo / "secrets", "--encrypted", "t").returncode == 0
 
 
+@pytest.mark.skipif(not shutil.which("git"), reason="git is not installed")
+def test_the_local_prompt_also_refuses_a_store_inside_a_repository(tmp_path):
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    r = run_in(repo / "secrets", "tok", stdin="x\n")
+    assert r.returncode == 2 and "git work tree" in r.stderr and not (repo / "secrets" / "tok").exists()
+    (repo / ".git" / "info" / "exclude").write_text("secrets/\n")
+    assert run_in(repo / "secrets", "tok", stdin="x\n").returncode == 0
+
+
 @needs_age
 def test_the_one_liners_install_age_with_pkg_or_apt(store, tmp_path):
     line = one_liner(run_in(store, "--encrypted", "t").stdout, "< FILE")
