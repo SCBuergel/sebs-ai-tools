@@ -41,6 +41,8 @@ def rr(tmp_path, monkeypatch):
     monkeypatch.setattr(m, "proc_session_ids", lambda: set(m.PROCS))
     monkeypatch.setattr(m, "user_services", lambda: [])
     monkeypatch.setattr(m, "boot_id", lambda: m.BOOT)
+    m.real_system_stopping = m.system_stopping
+    monkeypatch.setattr(m, "system_stopping", lambda: False)
     m.ARGS, m.BOOT, m.PROCS = {}, "boot-1", set()
     return m
 
@@ -204,6 +206,73 @@ def test_timer_waits_for_the_restore_after_boot(rr, monkeypatch, tmp_path):
     rr.mark_restored()
     rr.cmd_snapshot(args(timer=True))
     assert len(rr.snapshot_files()) == 1
+
+
+def live(rr, cwd, *names):
+    rr.LIVE = {n: {"pid": None, "cwd": str(cwd), "name": n} for n in names}
+
+
+def recorded_names(rr):
+    return [s["name"] for s in rr.snapshot_files()[-1][1]["sessions"]]
+
+
+def test_timer_records_nothing_while_the_system_stops(rr, monkeypatch, tmp_path):
+    live(rr, tmp_path, "a", "b")
+    rr.cmd_snapshot(args(timer=True))
+    monkeypatch.setattr(rr, "system_stopping", lambda: True)
+    live(rr, tmp_path, "a")
+    rr.cmd_snapshot(args(timer=True))
+    assert recorded_names(rr) == ["a", "b"]
+
+
+def test_sessions_lost_in_a_shutdown_are_still_restored(rr, tmp_path):
+    live(rr, tmp_path, "a", "b", "c")
+    rr.cmd_snapshot(args(timer=True))
+    live(rr, tmp_path, "a")  # caught mid-shutdown, before systemd reported it
+    rr.cmd_snapshot(args(timer=True))
+    rr.BOOT = "boot-2"
+    assert [s["name"] for s in rr.pick_snapshot(None)[1]["sessions"]] == ["a", "b", "c"]
+
+
+def test_a_confirmed_loss_is_recorded_at_the_next_run(rr, tmp_path):
+    live(rr, tmp_path, "a", "b", "c")
+    rr.cmd_snapshot(args(timer=True))
+    live(rr, tmp_path, "a")
+    rr.cmd_snapshot(args(timer=True))
+    assert recorded_names(rr) == ["a", "b", "c"]
+    rr.cmd_snapshot(args(timer=True))
+    assert recorded_names(rr) == ["a"]
+
+
+def test_a_loss_that_recovers_needs_a_fresh_confirmation(rr, tmp_path):
+    for names in (("a", "b", "c"), ("a",), ("a", "b", "c"), ("a",)):
+        live(rr, tmp_path, *names)
+        rr.cmd_snapshot(args(timer=True))
+    assert recorded_names(rr) == ["a", "b", "c"]
+
+
+def test_one_closed_session_and_a_manual_snapshot_are_recorded_at_once(rr, tmp_path):
+    live(rr, tmp_path, "a", "b", "c", "d")
+    rr.cmd_snapshot(args(timer=True))
+    live(rr, tmp_path, "a", "b", "c")
+    rr.cmd_snapshot(args(timer=True))
+    assert recorded_names(rr) == ["a", "b", "c"]
+    live(rr, tmp_path, "a")
+    rr.cmd_snapshot(args())
+    assert recorded_names(rr) == ["a"]
+
+
+@pytest.mark.parametrize("state,expected", [("stopping", True), ("running", False), ("degraded", False)])
+def test_system_stopping_reads_systemd(rr, monkeypatch, state, expected):
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: types.SimpleNamespace(stdout=state + "\n"))
+    assert rr.real_system_stopping() is expected
+
+
+def test_system_stopping_without_systemctl(rr, monkeypatch):
+    def boom(*a, **k):
+        raise FileNotFoundError("systemctl")
+    monkeypatch.setattr(subprocess, "run", boom)
+    assert rr.real_system_stopping() is False
 
 
 # --- restore ----------------------------------------------------------------------

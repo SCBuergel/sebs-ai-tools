@@ -36,6 +36,7 @@ CLAUDE_DIR = HOME / ".claude"
 
 KEEP_LAST = 20          # snapshots kept regardless of boot
 KEEP_BOOTS = 5          # plus the newest snapshot of each of this many boots
+HOLD_LOST = 2           # this many sessions gone at once must still be gone at the next timer run
 TIMER_GRACE = 30 * 60   # the timer waits this long after boot for the restore before snapshotting anyway
 # How claude's options take arguments (from `claude --help`): exactly one value, any number of
 # values, or an optional one. Any other option is a switch, and a bare word after a switch is the
@@ -372,6 +373,46 @@ def prune():
             f.unlink(missing_ok=True)
 
 
+def system_stopping():
+    """Whether systemd is shutting down the machine or this user's session."""
+    for scope in ([], ["--user"]):
+        try:
+            r = subprocess.run(["systemctl", *scope, "is-system-running"], capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if r.stdout.strip() == "stopping":
+            return True
+    return False
+
+
+def hold_loss(snap):
+    """Whether to hold back a timer snapshot because several sessions vanished since the last one.
+
+    A shutdown or logout ends sessions together, possibly before systemd reports it. The same
+    sessions must still be gone at the next timer run before the shorter list is recorded.
+    """
+    pending = STATE / "pending-loss.json"
+    snaps = snapshot_files()
+    lost = set()
+    if snaps and snaps[-1][1].get("boot_id") == snap["boot_id"]:
+        lost = {s["id"] for s in snaps[-1][1]["sessions"]} - {s["id"] for s in snap["sessions"]}
+    if len(lost) < HOLD_LOST:
+        pending.unlink(missing_ok=True)
+        return False
+    try:
+        seen = json.loads(pending.read_text())
+    except (OSError, ValueError):
+        seen = {}
+    if seen.get("boot_id") == snap["boot_id"] and lost <= set(seen.get("lost", [])):
+        pending.unlink(missing_ok=True)
+        return False
+    STATE.mkdir(parents=True, exist_ok=True)
+    tmp = STATE / ".pending-loss.tmp"
+    tmp.write_text(json.dumps({"boot_id": snap["boot_id"], "lost": sorted(lost)}) + "\n")
+    os.replace(tmp, pending)
+    return True
+
+
 def restored_marker(boot=None):
     return STATE / f"restored-{boot or boot_id()}"
 
@@ -567,6 +608,14 @@ def cmd_snapshot(a):
         log("[reboot-resume] waiting for this boot's restore before snapshotting")
         return 0
     snap = collect()
+    if a.timer:
+        # Checked after collecting, so a shutdown that began meanwhile is seen too.
+        if system_stopping():
+            log("[reboot-resume] the system is shutting down: keeping the last snapshot")
+            return 0
+        if hold_loss(snap):
+            log("[reboot-resume] several sessions vanished at once: waiting for the next run to confirm")
+            return 0
     f = write_snapshot(snap, force=not a.timer)
     if not a.quiet:
         print(f"{len(snap['sessions'])} session(s) -> {f or 'unchanged, not written'}")

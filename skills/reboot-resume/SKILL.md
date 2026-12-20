@@ -35,6 +35,7 @@ Run `python3 <skill folder>/reboot-resume.py <command>` before it is installed. 
 
 - **Idempotent.** A restore skips every session that is already running, and the login restore runs once per boot, so a second login does not reopen sessions you closed.
 - **Correct after an unplanned restart.** The default restore uses the newest snapshot from an earlier boot. After boot, the timer writes no snapshot until the restore has run (or for 30 minutes), so a restart does not replace the record with an empty one. The newest snapshot of each of the last 5 boots is always kept.
+- **Sessions ended by a shutdown stay recorded.** The timer writes nothing while systemd is stopping. If two or more sessions vanish at once, it records the shorter list only when they are still gone at its next run, 3 minutes later. So sessions you close together just before a restart may come back. A manual `snapshot` records at once.
 - **Failures stay visible.** Each tab prints its command. If `claude` fails or the folder is gone, the tab says so and keeps a shell open. The other tabs open regardless.
 - **Login wait.** At login the restore waits 15 seconds, then up to 3 minutes for `api.anthropic.com` to be reachable, then opens the tabs anyway.
 - **Extras are opt-in.** Other commands worth restarting go in `~/.config/reboot-resume/config.json` as `"extras": [{"name": …, "cwd": …, "cmd": …}]`. They are only listed unless `"start_extras": true`. Extras are not checked for already running, and `--only` leaves them out.
