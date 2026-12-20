@@ -1,62 +1,110 @@
 ---
 name: secret-store
-description: Get an API token, key or password from the user into a private file on this machine without it passing through the chat. Use whenever a task needs a credential the user has to supply (a cloud or API token, an account key, a password), when the user offers to paste one, or right after they pasted one into the chat.
+description: Get confidential information from the user (an API key, token, password, private key, seed phrase or credentials file) into a private file on this machine without its value entering the session. By default the session makes a one-time age key pair and gives the user a copy-paste one-liner for bash on Debian or Termux (Android) that installs age if needed and encrypts on their device; it decrypts the block they paste back. A user at this machine can instead type it into a hidden prompt. Use whenever a task needs the user to send a secret, before they paste it, and right after they pasted one in plain text.
 ---
 
 # Secret store
 
-A secret pasted into the chat is in the session's transcript and is sent
-to the model provider. `scripts/secret-store` (in this skill's folder;
-stdlib Python 3) stores a named secret in a private file instead. It
-prompts without echo and never prints the value. Files live under
-`~/.config/secret-store/` (or `$SECRET_STORE_DIR`), one per name. The
-folder is mode 700 and each file mode 600.
+A secret typed into the chat lands in the session's transcript and goes to
+the model provider. `scripts/secret-store` (in this skill's folder; Python 3
+standard library, plus `age` for the encrypted route) gets it into a private
+file instead and never prints the value. Files live under
+`~/.config/secret-store/` (or `$SECRET_STORE_DIR`), one per name.
 
 | Command | What it does |
 | --- | --- |
-| `secret-store NAME` | Prompts for the secret with the input hidden, or reads it from a pipe, and stores it. |
-| `secret-store NAME --clipboard` | Takes it from the clipboard (`wl-paste`, `xclip` or `xsel`). |
+| `secret-store --encrypted NAME` | Makes a one-time age key pair for NAME and prints the user's one-liners, with the public key filled in. |
+| `secret-store --open NAME` | Reads the pasted encrypted block on stdin, decrypts it into the store, deletes the key, and prints only the length. |
+| `secret-store --cancel NAME` | Deletes NAME's pending key. |
+| `secret-store NAME` | For a user at a terminal on this machine: prompts with the input hidden, or reads a pipe, and stores it. |
+| `secret-store NAME --clipboard` | Takes it from this machine's clipboard (`wl-paste`, `xclip` or `xsel`). |
 | `secret-store --path NAME` | Prints the file a program reads the secret from. |
 | `secret-store --list` | Lists the stored names with size and age, never the values. |
 | `secret-store --rm NAME` | Deletes one. |
 
-After storing, it prints the name, the length and the first 8 hex digits of
-the value's SHA-256, so the user can check that the right value arrived.
-The file holds the value exactly: one line ending from the prompt or pipe is
-dropped, nothing else, and no newline is added.
+Below, `secret-store` stands for `python3 <skill folder>/scripts/secret-store`
+with the absolute path; the script is not on PATH.
 
 ## Steps
 
-1. When a task needs a credential, ask for it before the user pastes it.
-   Pick a NAME for it (for example `cloudflare-token`). Give the user this
-   command, with the absolute path of the script, to run in a terminal on
-   this machine:
+1. **Before the user sends anything**, pick a NAME (for example
+   `cloudflare-token`) and run `secret-store --encrypted NAME`. If `age` is
+   missing here, install it first (`sudo apt-get install -y age`).
+   (If the user sits at a terminal on this machine, giving them
+   `secret-store NAME` to run there is enough, and you can skip to step 5.)
+2. **Post one one-liner** from its output, the one that fits, in a code
+   block and exactly as printed. Add one line saying what you need, that it
+   runs in Termux or a Debian terminal, and that they should paste back the
+   whole block from `-----BEGIN AGE ENCRYPTED FILE-----` to
+   `-----END AGE ENCRYPTED FILE-----`.
+   - A token, key or password on one line: the `read -rsp` one. Input is
+     hidden.
+   - A file, such as an SSH key or a credentials JSON: the `< FILE` one;
+     tell them to replace `FILE` with its path. On Termux, a file in the
+     phone's Downloads is at `~/storage/downloads/` after
+     `termux-setup-storage`.
+   - Several lines they have in the clipboard: the `stty -echo` one. They
+     paste, press Enter, then Ctrl-D (in Termux, the CTRL key of the extra
+     keys row, then D). Input is hidden, and echo comes back even after
+     Ctrl-C.
+
+   Each one-liner installs `age` when it is missing (`pkg` on Termux,
+   `apt-get` with `sudo` on Debian). The public key in it is not secret.
+3. **Open the block** the user pasted, through a quoted heredoc so the
+   shell changes nothing:
 
    ```bash
-   python3 <skill folder>/scripts/secret-store NAME
+   python3 <skill folder>/scripts/secret-store --open NAME <<'EOF'
+   <the pasted block>
+   EOF
    ```
 
-   If they are at this machine but not in a terminal, they can copy the
-   secret and tell you, and you run it with `--clipboard`. Never ask the
-   user to type or paste a secret into the chat, and never put one on a
-   command line, where it lands in the transcript and in `ps`.
-2. Use the secret from the file only:
-   - pass the path to a program that reads a file;
-   - or read it inside the command that uses it, for example
-     `TOKEN=$(cat "$(python3 <skill folder>/scripts/secret-store --path NAME)") some-cli ...`, so the
-     value itself never appears in the command.
+   The encrypted block in the chat is harmless: only the key on this
+   machine opens it, and `--open` deletes that key. Tell the user the
+   length it printed, so they can check the right value arrived. If
+   decryption fails, the key is kept: ask them to paste the block again,
+   complete. If the task is dropped, run `--cancel NAME`.
+4. **If the user pasted the secret in plain text anyway**, store it at once
+   with `secret-store NAME`, giving the value on stdin through a quoted
+   heredoc, never as an argument. Use only the file from then on, never
+   repeat the value, and tell the user once that it is now in this
+   session's transcript and should be rotated when the task is done.
+5. **Use it** as below, and when the task is over, offer to delete it with
+   `secret-store --rm NAME`.
 
-   Never print it, echo it or write it into another file, a commit or a
-   memory. To check that it is there, use `--list`, or compare the length
-   and hash prefix it printed when it was stored.
-3. If the user pasted a secret into the chat anyway:
-   - store it at once with `secret-store NAME`, giving the value on
-     standard input, never as an argument;
-   - from then on use only the file, and never repeat the value;
-   - tell the user once that it is now in this session's transcript, and
-     suggest rotating it when the task is done.
-4. When the task is over and the secret is no longer needed, offer to
-   delete it with `--rm`.
+## Keep it out of the session's context
+
+- Never print the file: no `cat`, `head`, `grep`, `less`, `diff` or `od` on
+  it, and no `echo` of a variable holding it.
+- Read it inside the command that uses it, so the value never appears in
+  the command or its output:
+  `TOKEN=$(cat "$(secret-store --path NAME)") some-cli ...`, or give the
+  path to an option that reads a file (`--token-file`, `ssh -i`).
+- Avoid anything that echoes it back: `set -x`, `curl -v`, `env`,
+  `printenv`, debug logging. If output might still contain it, filter it:
+  `... 2>&1 | grep -vF -f "$(secret-store --path NAME)"`, which drops every
+  line containing any line of the secret.
+- Never write it into another file, a commit, a memory, a log or a message
+  to another session. To check it is there, use `--list`.
+
+## Keep it out of GitHub
+
+- The store is outside every repository; leave it there and never copy a
+  secret into a work tree. The script refuses a store inside a git work
+  tree unless git ignores it.
+- If a tool insists on a file inside a repository, add that path to
+  `.git/info/exclude` (local, never committed), check with
+  `git check-ignore -v PATH` that it is ignored, and only then write it.
+  Before any commit, `git status --porcelain` must not list it.
+
+## Keep it from other users
+
+- The store and its pending keys are mode 700 and every file mode 600;
+  never loosen them, and never copy a secret to `/tmp` or another shared
+  folder.
+- Do not pass a secret as a command-line argument: other users can read
+  command lines in `ps`. Use a file, stdin, or a variable set inside the
+  command as above.
 
 The script never sends the secret anywhere. A program the agent starts with
 it can, so pass a secret only to the tool the user meant it for.

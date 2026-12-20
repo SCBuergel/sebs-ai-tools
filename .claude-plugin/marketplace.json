@@ -92,8 +92,8 @@
       "source": "./skills/secret-store",
       "strict": false,
       "skills": ["./"],
-      "version": "0.1.0",
-      "description": "Gets an API token, key or password from the user into a private mode-600 file without it passing through the chat, and has agents use it only from that file.",
+      "version": "0.2.0",
+      "description": "Gets a secret from the user into a private mode-600 file without its value entering the session: by default the user encrypts it on their device (Debian or Termux) with a one-time age key and pastes the block back. Agents then use it only from that file.",
       "author": { "name": "SCBuergel", "email": "SCBuergel@protonmail.com" },
       "license": "MIT"
     },
