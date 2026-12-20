@@ -23,7 +23,7 @@ Run `python3 <skill folder>/reboot-resume.py <command>` before it is installed. 
 
 ## What it records
 
-- **Only running sessions.** A session is recorded only if it runs when the snapshot is taken. A session you close drops out of the next snapshot.
+- **Only running sessions.** A session is recorded only if it runs when the snapshot is taken. A session you close drops out of the next snapshot; two or more closed at once drop out one timer run later (see Safety rules).
 - **Interactive sessions:** from `claude agents --json` and `~/.claude/sessions/` (either is enough). Their flags come from the process command line.
 - **Background sessions:** a job in `~/.claude/jobs/*/state.json` counts only while its session runs: either a live session has its id, or a `claude` process names it with `--resume` or `--session-id`. Its flags come from the live session's own process when it has one, and otherwise from the job's `respawnFlags` (always for a job found only through such a process). A job's folder stays on disk after it finishes, or after its daemon has died, and such jobs are never recorded, however recent they are. The dry run lists them as "not running at snapshot time".
 - **Folder:** `claude --resume` finds a transcript by the current folder. So the folder is the cwd recorded in the transcript whose encoding matches the transcript's project folder, which may be a git worktree the session moved into. If none exists, the session's own folder is used and the dry run notes it.
@@ -35,7 +35,7 @@ Run `python3 <skill folder>/reboot-resume.py <command>` before it is installed. 
 
 - **Idempotent.** A restore skips every session that is already running, and the login restore runs once per boot, so a second login does not reopen sessions you closed.
 - **Correct after an unplanned restart.** The default restore uses the newest snapshot from an earlier boot. After boot, the timer writes no snapshot until the restore has run (or for 30 minutes), so a restart does not replace the record with an empty one. The newest snapshot of each of the last 5 boots is always kept.
-- **Sessions ended by a shutdown stay recorded.** The timer writes nothing while systemd is stopping. If two or more sessions vanish at once, it records the shorter list only when they are still gone at its next run, 3 minutes later. So sessions you close together just before a restart may come back. A manual `snapshot` records at once.
+- **Sessions ended by a shutdown stay recorded.** The timer writes nothing while systemd is stopping. If two or more sessions vanish at once, it records the shorter list only when they are still gone at its next run, 3 minutes later (the pending ids are in `~/.local/state/reboot-resume/pending-loss.json`). So sessions you close together just before a restart may come back. A manual `snapshot` records at once.
 - **Failures stay visible.** Each tab prints its command. If `claude` fails or the folder is gone, the tab says so and keeps a shell open. The other tabs open regardless.
 - **Login wait.** At login the restore waits 15 seconds, then up to 3 minutes for `api.anthropic.com` to be reachable, then opens the tabs anyway.
 - **Extras are opt-in.** Other commands worth restarting go in `~/.config/reboot-resume/config.json` as `"extras": [{"name": …, "cwd": …, "cmd": …}]`. They are only listed unless `"start_extras": true`. Extras are not checked for already running, and `--only` leaves them out.

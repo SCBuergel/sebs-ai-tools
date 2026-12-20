@@ -262,6 +262,35 @@ def test_one_closed_session_and_a_manual_snapshot_are_recorded_at_once(rr, tmp_p
     assert recorded_names(rr) == ["a"]
 
 
+def test_a_wider_loss_is_not_confirmed_by_a_smaller_pending_one(rr, tmp_path):
+    # c and d close, then a shutdown ends b before systemd reports "stopping"
+    for names in (("a", "b", "c", "d"), ("a", "b"), ("a",)):
+        live(rr, tmp_path, *names)
+        rr.cmd_snapshot(args(timer=True))
+    assert recorded_names(rr) == ["a", "b", "c", "d"]
+    rr.BOOT = "boot-2"
+    assert [s["name"] for s in rr.pick_snapshot(None)[1]["sessions"]] == ["a", "b", "c", "d"]
+
+
+def test_the_first_timer_run_of_a_boot_does_not_compare_with_the_last_boot(rr, tmp_path):
+    live(rr, tmp_path, "a", "b", "c")
+    rr.cmd_snapshot(args(timer=True))
+    rr.BOOT = "boot-2"
+    live(rr, tmp_path, "a")  # only a was restored
+    rr.cmd_snapshot(args(timer=True))
+    assert recorded_names(rr) == ["a"]
+
+
+def test_a_pending_loss_from_an_earlier_boot_confirms_nothing(rr, tmp_path):
+    rr.BOOT = "boot-2"
+    live(rr, tmp_path, "a", "b", "c")
+    rr.cmd_snapshot(args(timer=True))
+    (rr.STATE / "pending-loss.json").write_text('{"boot_id": "boot-1", "lost": ["b", "c"]}\n')
+    live(rr, tmp_path, "a")
+    rr.cmd_snapshot(args(timer=True))
+    assert recorded_names(rr) == ["a", "b", "c"]
+
+
 @pytest.mark.parametrize("state,expected", [("stopping", True), ("running", False), ("degraded", False)])
 def test_system_stopping_reads_systemd(rr, monkeypatch, state, expected):
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: types.SimpleNamespace(stdout=state + "\n"))
