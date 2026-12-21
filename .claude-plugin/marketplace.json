@@ -112,7 +112,7 @@
       "source": "./skills/experiment-gate",
       "strict": false,
       "skills": ["./"],
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Gates every lab experiment before it spends servers, wxHOPR, xDAI, money or hours: an experiment card with hypothesis, control and prediction, a realism check, an independent review, relevance and confidence gates, then the run and a report against the hypothesis.",
       "author": { "name": "SCBuergel", "email": "SCBuergel@protonmail.com" },
       "license": "MIT"

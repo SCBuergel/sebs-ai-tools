@@ -12,13 +12,22 @@ traffic, an exit with only 3 fixed return channels, clients that were not
 topped up and produced empty results. This skill catches those before
 anything is spent.
 
+This gate runs first and decides whether an experiment runs at all. The
+execution itself is done by test-gnosis-vpn, ephemeral-cloud-run and
+gnosis_vpn-bench; this skill does not replace them.
+
+The **lab book** is the file the project's AGENTS.md or CLAUDE.md names
+for experiment records. If none is named, use `LABBOOK.md` in the
+session's working folder, and create it if it is missing.
+
 ## 1. Budget
 
 Take the budget from the user's brief, or ask once if there is none:
 servers (count and size), wxHOPR, xDAI, other money, and a wall-clock end
 time in UTC. Write it at the top of the lab book entry. Inside the budget,
 do not ask for approval: start, fund and top up as needed. Track what is
-spent per experiment; stop and report when any line reaches the budget.
+spent per experiment. When any line reaches the budget, start nothing
+new, tear down the machines, recover the funds, and then report.
 
 ## 2. Write the experiment card
 
@@ -64,8 +73,9 @@ score two gates, each 1-5 with one line of reasoning:
 - **Confidence:** will the run, as designed, actually discriminate between
   confirm and refute?
 
-Run only if both are at least 4. Otherwise redesign once, or drop it and
-record why. Prefer the quickest experiment that can decide the question.
+Run only if both are at least 4. Otherwise redesign the card once and
+take it through this step again (review and both gates). If it still does
+not pass, drop it and record why in the lab book. Prefer the quickest experiment that can decide the question.
 
 ## 5. Run
 
