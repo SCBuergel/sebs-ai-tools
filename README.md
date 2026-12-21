@@ -27,6 +27,7 @@ with the same name, so you install only what you want.
 | `reflect` | Runs a retrospective over agent sessions and proposes changes to the setup that ran them: the environment, skills and workflows, never the work itself. A stdlib Python script scores friction in a session together with all its subagents, plus optional orchestration logs, and points to the exact transcript lines; the skill reads only those moments and lists fixes most severe first, each traced to a logged line. It only proposes. Based on the [`reflect`](https://github.com/Teebor-Choka/skills) skill by Teebor-Choka (MIT, licence kept verbatim in `skills/reflect/LICENSE.upstream`), extended for long multi-agent runs. |
 | `reboot-resume` | Records the Claude Code sessions running on a Linux machine, interactive and background, and reopens them after a restart in one `xfce4-terminal` window, one tab per session, in the folder its transcript belongs to and with the same flags. Once installed, a systemd user timer snapshots every 3 minutes and a login autostart restores, skipping sessions that are already running. A dry run shows the plan first, and `restore --print` gives copy-paste commands instead. It never reboots anything. |
 | `secret-store` | Gets a secret (API key, token, password, private key) from the user into a private mode-600 file without its value entering the session. By default the session makes a one-time [age](https://github.com/FiloSottile/age) key pair and gives the user a copy-paste one-liner for bash on Debian or Termux that installs age if needed, takes the secret hidden (or a file) and prints an encrypted block; the user pastes that block back and the session decrypts it and deletes the key. A user at the machine can type it into a hidden prompt instead. Agents then use the secret only inside the commands that need it, never print it, and keep it outside every repository. If a secret was pasted into the chat anyway, the agent stores it, never repeats it, and suggests rotating it. |
+| `experiment-gate` | Gates every lab experiment before anything is spent (servers, wxHOPR, xDAI, money, hours). The session takes the budget from the brief, writes an experiment card in the lab book (hypothesis, why it matters, setup, control, prediction, cost), checks that the setup is realistic (traffic on every component under test, every identity funded for the whole run, no series certain to fail), has the card reviewed by an independent subagent, and runs only if relevance and confidence both score at least 4 of 5. It checks early that data flows, tears down and recovers funds right after, and reports against the hypothesis. |
 | `ephemeral-cloud-run` | Rents a cloud machine (a GPU or a large VM) for one job and makes sure nothing keeps billing. The user agrees a hardware allowlist, a price cap and a time cap first. The skill then probes the token's list, delete and create permissions with harmless calls before renting anything. The machine is deleted on every exit path and verified gone, and an independent deadline (a systemd user timer on this machine, so not across a restart of it) deletes it if the run cannot. Results are copied back as they appear, every step is timed, and provider quirks are kept in a reference file. The job itself is up to you. |
 
 | Agent | What it does |
@@ -55,6 +56,7 @@ claude plugin install reflect@sebs-ai-tools
 claude plugin install reboot-resume@sebs-ai-tools
 claude plugin install secret-store@sebs-ai-tools
 claude plugin install ephemeral-cloud-run@sebs-ai-tools
+claude plugin install experiment-gate@sebs-ai-tools
 ```
 
 Inside a running Claude Code session, use the same commands with `/plugin`
@@ -80,7 +82,28 @@ share a name, the name appears twice:
 /reboot-resume:reboot-resume
 /secret-store:secret-store
 /ephemeral-cloud-run:ephemeral-cloud-run
+/experiment-gate:experiment-gate
 ```
+
+## Global preferences
+
+`config/global-CLAUDE.md` is a versioned copy of the standing preferences
+that every Claude Code session on the author's machines loads from
+`~/.claude/CLAUDE.md`: reply style, long-running work, git and secrets. It
+is not a plugin and nothing installs it. The live file is the one in
+`~/.claude/`; change it there, then copy it here and commit, so the two do
+not drift:
+
+```sh
+diff config/global-CLAUDE.md ~/.claude/CLAUDE.md   # nothing printed: in sync
+cp ~/.claude/CLAUDE.md config/global-CLAUDE.md     # after a change to the live file
+```
+
+To use it on another machine, copy it the other way, after checking that
+machine's `~/.claude/CLAUDE.md` holds nothing you want to keep. It is kept
+out of the repository root on purpose, as a file not named `CLAUDE.md`:
+there, Claude Code and the `commit-reviewer` would read it as this
+repository's own guide.
 
 ## Get your commits reviewed
 
@@ -195,6 +218,7 @@ agents/<agent-name>/agents/<agent-name>.md
                                    an agent: its instructions under a front matter
 hooks/<hook-name>/hooks/hooks.json a hook: when it runs, plus its script and tests/
 evals/<skill-name>/<case>/         optional test cases for a skill
+config/global-CLAUDE.md            a copy of the global ~/.claude/CLAUDE.md (see Global preferences)
 evals/run.sh                       runs a skill's test cases
 ```
 
